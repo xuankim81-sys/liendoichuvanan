@@ -95,6 +95,8 @@ export const NAV_GROUPS: NavGroupConfig[] = [
     ringHex: '#99F6E4',
     items: [
       { id: 'teams', label: 'Quản lý Chi đội', iconName: 'Users' },
+      { id: 'nhi-dong', label: 'Quản lý lớp Nhi đồng', iconName: 'Star' },
+      { id: 'nhi-dong-students', label: 'Quản lý học sinh Nhi đồng', iconName: 'Smile' },
       { id: 'students', label: 'Quản lý đội viên', iconName: 'GraduationCap' },
       { id: 'leaders', label: 'Ban Chỉ huy Liên đội', iconName: 'Award' },
       { id: 'congress', label: 'Đại hội Liên đội', iconName: 'Landmark' },

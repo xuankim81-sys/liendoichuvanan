@@ -1,11 +1,26 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { Eye, ShieldCheck } from 'lucide-react';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { ToastContainer, ToastMessage } from './components/ConfirmModal';
+import { IdentityImageModal, IdentityImageMode } from './components/IdentityImageModal';
+import { PasswordModal, PasswordModalIntent } from './components/PasswordModal';
+import { getAuthStatus } from './services/authApi';
+import { auth } from './services/firebase';
+import {
+  formatCloudError,
+  loadWorkspaceFromCloud,
+  saveWorkspaceToCloud,
+  signInWithGoogleAccount,
+  signOutGoogleAccount,
+} from './services/cloudSync';
 import { DashboardView } from './views/DashboardView';
 import {
   SchoolInfoView,
   TeamsView,
+  NhiDongView,
+  NhiDongStudentsView,
   StudentsView,
   LeadersView,
   CongressView,
@@ -81,8 +96,35 @@ export default function App() {
     return initial.academicYears.find((y) => y.isCurrent)?.label || '2026–2027';
   });
   const [campusFilter, setCampusFilter] = useState<CampusId | 'ALL'>('ALL');
-  const [currentRole, setCurrentRole] = useState<UserRole>('ADMIN');
+  const [currentRole, setCurrentRole] = useState<UserRole>('VIEWER');
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [passwordConfigured, setPasswordConfigured] = useState<boolean>(false);
+  const [passwordEnvManaged, setPasswordEnvManaged] = useState<boolean>(false);
+  const [passwordModalIntent, setPasswordModalIntent] = useState<PasswordModalIntent | null>(null);
+  const [identityModalMode, setIdentityModalMode] = useState<IdentityImageMode | null>(null);
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [cloudLastSyncedAt, setCloudLastSyncedAt] = useState<string | null>(null);
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const syncHashesRef = useRef<Record<string, string>>({});
+  const syncRevisionRef = useRef<number>(0);
+  const skipNextAutoSyncRef = useRef<boolean>(false);
+  const hydratedUidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getAuthStatus(adminToken).then((status) => {
+      if (!active) return;
+      setPasswordConfigured(status.configured);
+      setPasswordEnvManaged(status.envManaged);
+    });
+    return () => {
+      active = false;
+    };
+  }, [adminToken]);
 
   const notify = useCallback((type: 'success' | 'error' | 'info', text: string) => {
     const id = generateId('TOAST');
@@ -99,6 +141,162 @@ export default function App() {
     }
   }, [state, notify]);
 
+  // Listen to Firebase Auth readiness and hydrate cloud workspace once per signed-in session
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCloudUser(user);
+      setAuthReady(true);
+      if (!user) {
+        hydratedUidRef.current = null;
+        syncHashesRef.current = {};
+        syncRevisionRef.current = 0;
+        setCloudSyncStatus('idle');
+        setCloudSyncError(null);
+        return;
+      }
+      if (hydratedUidRef.current === user.uid) return;
+      hydratedUidRef.current = user.uid;
+
+      if (!user.emailVerified) {
+        setCloudSyncStatus('error');
+        setCloudSyncError('Email tài khoản Google chưa được xác minh nên chưa thể đồng bộ đám mây.');
+        return;
+      }
+
+      setCloudSyncStatus('syncing');
+      setCloudSyncError(null);
+      const loaded = await loadWorkspaceFromCloud(user.uid);
+      if (!loaded.ok) {
+        setCloudSyncStatus('error');
+        setCloudSyncError(loaded.error || 'Không thể tải dữ liệu từ tài khoản.');
+        return;
+      }
+      if (loaded.found && loaded.state) {
+        skipNextAutoSyncRef.current = true;
+        syncHashesRef.current = loaded.updatedHashes || {};
+        syncRevisionRef.current = loaded.revision || 0;
+        setState(loaded.state);
+        if (loaded.currentYear) setCurrentYear(loaded.currentYear);
+        setCloudSyncStatus('synced');
+        setCloudLastSyncedAt(
+          new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+        );
+        notify('success', `Đã tải dữ liệu mới nhất từ tài khoản ${user.email}.`);
+      } else {
+        setCloudSyncStatus('idle');
+      }
+    });
+    return unsubscribe;
+  }, [notify]);
+
+  const handleSignInGoogle = useCallback(async () => {
+    try {
+      setCloudSyncError(null);
+      const user = await signInWithGoogleAccount();
+      notify('success', `Đã đăng nhập tài khoản ${user.email}.`);
+    } catch (error) {
+      const msg = formatCloudError(error);
+      setCloudSyncError(msg);
+      notify('error', msg);
+    }
+  }, [notify]);
+
+  const handleSignOutGoogle = useCallback(async () => {
+    try {
+      await signOutGoogleAccount();
+      setCloudLastSyncedAt(null);
+      notify('info', 'Đã đăng xuất tài khoản Google. Dữ liệu vẫn được giữ trên máy tính này.');
+    } catch (error) {
+      notify('error', formatCloudError(error));
+    }
+  }, [notify]);
+
+  const handleSyncNow = useCallback(async () => {
+    if (!cloudUser) {
+      await handleSignInGoogle();
+      return;
+    }
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+    const res = await saveWorkspaceToCloud(
+      cloudUser.uid,
+      state,
+      currentYear,
+      syncHashesRef.current,
+      syncRevisionRef.current
+    );
+    if (res.ok) {
+      syncHashesRef.current = res.updatedHashes || syncHashesRef.current;
+      syncRevisionRef.current = res.revision || syncRevisionRef.current;
+      setCloudSyncStatus('synced');
+      setCloudLastSyncedAt(res.syncedAt || null);
+      notify('success', 'Đã lưu toàn bộ nội dung lên tài khoản Google và máy tính.');
+    } else {
+      setCloudSyncStatus('error');
+      setCloudSyncError(res.error || 'Lỗi đồng bộ dữ liệu.');
+      notify('error', res.error || 'Không thể lưu lên tài khoản.');
+    }
+  }, [cloudUser, state, currentYear, handleSignInGoogle, notify]);
+
+  const handlePullFromCloud = useCallback(async () => {
+    if (!cloudUser) return;
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+    const loaded = await loadWorkspaceFromCloud(cloudUser.uid);
+    if (!loaded.ok) {
+      setCloudSyncStatus('error');
+      setCloudSyncError(loaded.error || 'Không thể tải dữ liệu.');
+      notify('error', loaded.error || 'Không thể tải dữ liệu từ tài khoản.');
+      return;
+    }
+    if (!loaded.found || !loaded.state) {
+      setCloudSyncStatus('idle');
+      notify('info', 'Tài khoản này chưa có dữ liệu lưu trên đám mây. Nhấn "Lưu lên tài khoản ngay" để đồng bộ.');
+      return;
+    }
+    skipNextAutoSyncRef.current = true;
+    syncHashesRef.current = loaded.updatedHashes || {};
+    syncRevisionRef.current = loaded.revision || 0;
+    setState(loaded.state);
+    if (loaded.currentYear) setCurrentYear(loaded.currentYear);
+    setCloudSyncStatus('synced');
+    setCloudLastSyncedAt(
+      new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+    );
+    notify('success', 'Đã khôi phục dữ liệu mới nhất từ tài khoản Google về máy tính.');
+  }, [cloudUser, notify]);
+
+  // Debounced automatic cloud sync when signed in and editing (never writes during read-only view or immediately after hydration)
+  useEffect(() => {
+    if (!authReady || !cloudUser || !cloudUser.emailVerified) return;
+    if (currentRole === 'VIEWER') return;
+    if (skipNextAutoSyncRef.current) {
+      skipNextAutoSyncRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      setCloudSyncStatus('syncing');
+      const res = await saveWorkspaceToCloud(
+        cloudUser.uid,
+        state,
+        currentYear,
+        syncHashesRef.current,
+        syncRevisionRef.current
+      );
+      if (res.ok) {
+        syncHashesRef.current = res.updatedHashes || syncHashesRef.current;
+        syncRevisionRef.current = res.revision || syncRevisionRef.current;
+        setCloudSyncStatus('synced');
+        setCloudLastSyncedAt(res.syncedAt || null);
+        setCloudSyncError(null);
+      } else {
+        setCloudSyncStatus('error');
+        setCloudSyncError(res.error || 'Không thể đồng bộ tự động.');
+      }
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [authReady, cloudUser, currentRole, state, currentYear]);
+
   const updateStateWithLog = useCallback(
     (
       updater: (prev: AppState) => AppState,
@@ -106,6 +304,10 @@ export default function App() {
       logAction: string,
       logDetail: string
     ) => {
+      if (currentRole === 'VIEWER') {
+        notify('info', 'Đang ở chế độ Chỉ xem — không thể chỉnh sửa dữ liệu.');
+        return;
+      }
       setState((prev) => {
         const next = updater(prev);
         const logEntry = {
@@ -123,7 +325,7 @@ export default function App() {
         };
       });
     },
-    [currentRole]
+    [currentRole, notify]
   );
 
   const handleSaveCover = (record: CoverImageRecord, actionLabel: string) => {
@@ -142,6 +344,23 @@ export default function App() {
         ? 'Đã lưu thông tin ảnh bìa (cần đồng bộ Google Drive qua Apps Script).'
         : 'Đã lưu ảnh bìa Liên đội trên chế độ Xem trước.'
     );
+  };
+
+  const handleSaveBannerText = (yearLabel: string, slogan: string) => {
+    updateStateWithLog(
+      (prev) => ({
+        ...prev,
+        schoolInfo: {
+          ...prev.schoolInfo,
+          bannerYearLabel: yearLabel,
+          bannerSlogan: slogan,
+        },
+      }),
+      'Ảnh bìa Liên đội',
+      'UPDATE_BANNER_TEXT',
+      `Cập nhật năm học "${yearLabel}" và khẩu hiệu "${slogan}"`
+    );
+    notify('success', 'Đã cập nhật năm học và khẩu hiệu trên ảnh bìa.');
   };
 
   const handleRestoreCover = () => {
@@ -196,6 +415,10 @@ export default function App() {
   };
 
   const handleToggleTaskStatus = (taskId: string) => {
+    if (currentRole === 'VIEWER' || currentRole === 'GVPT') {
+      notify('info', 'Vai trò hiện tại chỉ có quyền xem, không thể đổi trạng thái nhiệm vụ.');
+      return;
+    }
     updateStateWithLog(
       (prev) => ({
         ...prev,
@@ -221,6 +444,69 @@ export default function App() {
     }));
   };
 
+  const canEditIdentity = currentRole === 'ADMIN' || currentRole === 'TPT';
+  const isReadOnly = currentRole === 'VIEWER';
+
+  const handleChangeRole = (targetRole: UserRole) => {
+    if (targetRole === currentRole) return;
+    setPasswordModalIntent({ type: 'switch_role', targetRole });
+  };
+
+  const applyRoleChange = (r: UserRole, token?: string | null) => {
+    setCurrentRole(r);
+    if (r === 'VIEWER' || r === 'GVPT') {
+      setAdminToken(null);
+      setIdentityModalMode(null);
+    } else if (token !== undefined) {
+      setAdminToken(token);
+    }
+    if (r === 'ADMIN') {
+      notify('success', 'Đã mở khóa quyền Admin (được phép chỉnh sửa).');
+    } else if (r === 'VIEWER') {
+      notify('info', 'Đã khóa chỉnh sửa và chuyển sang chế độ Chỉ xem.');
+    } else {
+      notify('info', `Đã chuyển sang vai trò: ${ROLE_LABELS[r]}.`);
+    }
+  };
+
+  const handleOpenPasswordModal = () => {
+    setPasswordModalIntent(passwordConfigured ? { type: 'change' } : { type: 'setup' });
+  };
+
+  const handleSaveIdentityImage = (
+    mode: IdentityImageMode,
+    dataUrl: string | undefined,
+    actionLabel: string
+  ) => {
+    if (!canEditIdentity) {
+      notify('info', 'Đang ở chế độ Chỉ xem — không thể thay đổi hình ảnh.');
+      return;
+    }
+    if (mode === 'avatar') {
+      updateStateWithLog(
+        (prev) => ({
+          ...prev,
+          schoolInfo: { ...prev.schoolInfo, tptAvatarUrl: dataUrl },
+        }),
+        'Nhận diện',
+        dataUrl ? 'UPDATE_TPT_AVATAR' : 'RESET_TPT_AVATAR',
+        actionLabel
+      );
+      notify('success', dataUrl ? 'Đã cập nhật ảnh đại diện Tổng phụ trách.' : 'Đã gỡ ảnh đại diện Tổng phụ trách.');
+    } else {
+      updateStateWithLog(
+        (prev) => ({
+          ...prev,
+          schoolInfo: { ...prev.schoolInfo, emblemUrl: dataUrl },
+        }),
+        'Nhận diện',
+        dataUrl ? 'UPDATE_EMBLEM' : 'RESET_EMBLEM',
+        actionLabel
+      );
+      notify('success', dataUrl ? 'Đã cập nhật ảnh Huy hiệu Măng non.' : 'Đã khôi phục Huy hiệu Măng non mặc định.');
+    }
+  };
+
   const { group, item } = findMenuMeta(activeMenu);
 
   const commonProps = {
@@ -243,6 +529,7 @@ export default function App() {
             currentRole={currentRole}
             onNavigate={setActiveMenu}
             onSaveCover={handleSaveCover}
+            onSaveBannerText={handleSaveBannerText}
             onRestoreCover={handleRestoreCover}
             onDeleteCover={handleDeleteCover}
             onToggleTaskStatus={handleToggleTaskStatus}
@@ -250,9 +537,19 @@ export default function App() {
           />
         );
       case 'school-info':
-        return <SchoolInfoView {...commonProps} />;
+        return (
+          <SchoolInfoView
+            {...commonProps}
+            onOpenAvatarModal={() => setIdentityModalMode('avatar')}
+            onOpenEmblemModal={() => setIdentityModalMode('emblem')}
+          />
+        );
       case 'teams':
         return <TeamsView {...commonProps} />;
+      case 'nhi-dong':
+        return <NhiDongView {...commonProps} />;
+      case 'nhi-dong-students':
+        return <NhiDongStudentsView {...commonProps} />;
       case 'students':
         return <StudentsView {...commonProps} />;
       case 'leaders':
@@ -323,6 +620,20 @@ export default function App() {
             {...commonProps}
             onReplaceState={(next) => setState(next)}
             onResetPreview={() => setState(resetToDefaultPreview())}
+            onOpenAvatarModal={() => setIdentityModalMode('avatar')}
+            onOpenEmblemModal={() => setIdentityModalMode('emblem')}
+            passwordConfigured={passwordConfigured}
+            passwordEnvManaged={passwordEnvManaged}
+            onOpenPasswordModal={handleOpenPasswordModal}
+            cloudUserEmail={cloudUser?.email || null}
+            cloudUserName={cloudUser?.displayName || null}
+            cloudSyncStatus={cloudSyncStatus}
+            cloudLastSyncedAt={cloudLastSyncedAt}
+            cloudSyncError={cloudSyncError}
+            onSignInGoogle={handleSignInGoogle}
+            onSignOutGoogle={handleSignOutGoogle}
+            onSyncNow={handleSyncNow}
+            onPullFromCloud={handlePullFromCloud}
           />
         );
       case 'backup':
@@ -347,11 +658,29 @@ export default function App() {
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
+        emblemUrl={state.schoolInfo.emblemUrl}
+        canEditIdentity={canEditIdentity}
+        onOpenEmblemModal={() => setIdentityModalMode('emblem')}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
         <Header
           schoolName={state.schoolInfo.schoolName}
+          tptName={state.schoolInfo.tptName}
+          tptAvatarUrl={state.schoolInfo.tptAvatarUrl}
+          canEditIdentity={canEditIdentity}
+          onOpenAvatarModal={() => setIdentityModalMode('avatar')}
+          onOpenEmblemModal={() => setIdentityModalMode('emblem')}
+          passwordConfigured={passwordConfigured}
+          passwordEnvManaged={passwordEnvManaged}
+          onOpenPasswordModal={handleOpenPasswordModal}
+          cloudUserEmail={cloudUser?.email || null}
+          cloudUserName={cloudUser?.displayName || null}
+          cloudSyncStatus={cloudSyncStatus}
+          cloudLastSyncedAt={cloudLastSyncedAt}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOutGoogle={handleSignOutGoogle}
+          onSyncNow={handleSyncNow}
           currentYear={currentYear}
           academicYears={state.academicYears}
           onChangeYear={(y) => {
@@ -359,10 +688,7 @@ export default function App() {
             notify('info', `Đã chuyển sang xem dữ liệu năm học ${y}.`);
           }}
           currentRole={currentRole}
-          onChangeRole={(r) => {
-            setCurrentRole(r);
-            notify('info', `Đã chuyển vai trò xem thử: ${ROLE_LABELS[r]}.`);
-          }}
+          onChangeRole={handleChangeRole}
           connectionSettings={state.connectionSettings}
           notifications={state.notifications}
           onMarkAllRead={handleMarkAllRead}
@@ -372,7 +698,28 @@ export default function App() {
           groupTitle={group.title}
         />
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-4">
+          {isReadOnly && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200/90 text-amber-900 text-xs sm:text-[13px] no-print"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <Eye className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>
+                  Đang xem dưới chế độ <strong>Chỉ xem</strong> — mọi thao tác thêm, sửa, xóa và thay đổi hình ảnh đều đã bị khóa.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleChangeRole('ADMIN')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B5FD7] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors shrink-0 cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Chuyển sang quyền Admin
+              </button>
+            </div>
+          )}
           {renderContent()}
         </main>
 
@@ -385,6 +732,52 @@ export default function App() {
           </span>
         </footer>
       </div>
+
+      <IdentityImageModal
+        open={identityModalMode !== null}
+        mode={identityModalMode || 'avatar'}
+        currentUrl={
+          identityModalMode === 'emblem'
+            ? state.schoolInfo.emblemUrl
+            : state.schoolInfo.tptAvatarUrl
+        }
+        tptName={state.schoolInfo.tptName}
+        isProduction={state.connectionSettings.mode === 'PRODUCTION'}
+        onClose={() => setIdentityModalMode(null)}
+        onSave={(dataUrl, label) => {
+          if (identityModalMode) {
+            handleSaveIdentityImage(identityModalMode, dataUrl, label);
+          }
+        }}
+        onNotify={notify}
+      />
+
+      <PasswordModal
+        open={passwordModalIntent !== null}
+        intent={passwordModalIntent}
+        configured={passwordConfigured}
+        envManaged={passwordEnvManaged}
+        sessionToken={adminToken}
+        onClose={() => setPasswordModalIntent(null)}
+        onSuccessSwitch={(targetRole, token) => {
+          setPasswordModalIntent(null);
+          applyRoleChange(targetRole, token);
+        }}
+        onSuccessSetup={(token, pendingRole) => {
+          setPasswordConfigured(true);
+          setPasswordModalIntent(null);
+          notify('success', 'Đã thiết lập mật khẩu Admin thành công.');
+          if (pendingRole) {
+            applyRoleChange(pendingRole, pendingRole === 'VIEWER' || pendingRole === 'GVPT' ? null : token || null);
+          }
+        }}
+        onSuccessChange={(token) => {
+          if (token !== undefined) setAdminToken(token);
+          setPasswordModalIntent(null);
+          notify('success', 'Đã cập nhật mật khẩu quản trị mới.');
+        }}
+        onSwitchToChangeMode={() => setPasswordModalIntent({ type: 'change' })}
+      />
 
       <ToastContainer
         toasts={toasts}

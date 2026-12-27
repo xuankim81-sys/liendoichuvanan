@@ -10,6 +10,18 @@ import {
   ChevronDown,
   CheckCheck,
   School,
+  Camera,
+  Award,
+  Eye,
+  ShieldCheck,
+  Lock,
+  KeyRound,
+  Cloud,
+  CloudOff,
+  Loader2,
+  LogIn,
+  LogOut,
+  RefreshCw,
 } from 'lucide-react';
 import {
   AcademicYear,
@@ -22,6 +34,21 @@ import { ROLE_LABELS } from '../utils/permissions';
 
 interface HeaderProps {
   schoolName: string;
+  tptName?: string;
+  tptAvatarUrl?: string;
+  canEditIdentity?: boolean;
+  onOpenAvatarModal?: () => void;
+  onOpenEmblemModal?: () => void;
+  passwordConfigured?: boolean;
+  passwordEnvManaged?: boolean;
+  onOpenPasswordModal?: () => void;
+  cloudUserEmail?: string | null;
+  cloudUserName?: string | null;
+  cloudSyncStatus?: 'idle' | 'syncing' | 'synced' | 'error';
+  cloudLastSyncedAt?: string | null;
+  onSignInGoogle?: () => void;
+  onSignOutGoogle?: () => void;
+  onSyncNow?: () => void;
   currentYear: string;
   academicYears: AcademicYear[];
   onChangeYear: (yearLabel: string) => void;
@@ -38,6 +65,21 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({
   schoolName,
+  tptName,
+  tptAvatarUrl,
+  canEditIdentity = false,
+  onOpenAvatarModal,
+  onOpenEmblemModal,
+  passwordConfigured = false,
+  passwordEnvManaged = false,
+  onOpenPasswordModal,
+  cloudUserEmail = null,
+  cloudUserName = null,
+  cloudSyncStatus = 'idle',
+  cloudLastSyncedAt = null,
+  onSignInGoogle,
+  onSignOutGoogle,
+  onSyncNow,
   currentYear,
   academicYears,
   onChangeYear,
@@ -120,26 +162,88 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Right zone: Connection Pill, Notifications, Account, Settings */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {/* Connection status pill (honest Preview vs Production) */}
-        <button
-          type="button"
-          onClick={() => onNavigate('settings')}
-          title="Nhấn để xem cấu hình kết nối Google Sheets & Apps Script"
-          className={`hidden lg:inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-            isProdConnected
-              ? 'bg-[#16A34A] hover:bg-emerald-600 text-white'
-              : 'bg-amber-500 hover:bg-amber-600 text-white'
-          }`}
+      {/* Right zone: Quick Admin/Read-Only toggle, Connection Pill, Notifications, Account, Settings */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* Quick Admin (Edit) / Chỉ xem (Read-Only) Segmented Switch */}
+        <div
+          role="group"
+          aria-label="Chế độ quyền truy cập"
+          className="hidden md:flex items-center p-0.5 rounded-full bg-black/15 border border-white/25 backdrop-blur-xs shrink-0"
         >
-          {isProdConnected ? (
-            <CheckCircle2 className="w-3.5 h-3.5" />
-          ) : (
-            <AlertCircle className="w-3.5 h-3.5" />
-          )}
-          <span>{isProdConnected ? 'Đã kết nối' : 'Xem trước (mẫu)'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => onChangeRole('ADMIN')}
+            aria-pressed={currentRole === 'ADMIN'}
+            title="Chế độ Admin: toàn quyền thêm, sửa, xóa và thay đổi hình ảnh"
+            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11.5px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
+              currentRole === 'ADMIN'
+                ? 'bg-white text-[#0B5FD7] shadow-xs'
+                : 'text-white/90 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Admin</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeRole('VIEWER')}
+            aria-pressed={currentRole === 'VIEWER'}
+            title="Chế độ Chỉ xem: khóa toàn bộ thao tác thêm, sửa, xóa"
+            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-[11.5px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
+              currentRole === 'VIEWER'
+                ? 'bg-amber-400 text-slate-900 shadow-xs'
+                : 'text-white/90 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Chỉ xem</span>
+          </button>
+        </div>
+
+        {/* Cloud Account Sync Pill */}
+        {cloudUserEmail ? (
+          <button
+            type="button"
+            onClick={() => (onSyncNow ? onSyncNow() : onNavigate('settings'))}
+            title={
+              cloudSyncStatus === 'synced' && cloudLastSyncedAt
+                ? `Đã lưu lên tài khoản ${cloudUserEmail} lúc ${cloudLastSyncedAt} — nhấn để đồng bộ lại`
+                : `Đang đăng nhập: ${cloudUserEmail} — nhấn để lưu lên tài khoản`
+            }
+            className={`hidden xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              cloudSyncStatus === 'error'
+                ? 'bg-rose-500 hover:bg-rose-600 text-white'
+                : cloudSyncStatus === 'syncing'
+                ? 'bg-sky-500 text-white'
+                : 'bg-[#16A34A] hover:bg-emerald-600 text-white'
+            }`}
+          >
+            {cloudSyncStatus === 'syncing' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : cloudSyncStatus === 'error' ? (
+              <CloudOff className="w-3.5 h-3.5" />
+            ) : (
+              <Cloud className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {cloudSyncStatus === 'syncing'
+                ? 'Đang lưu...'
+                : cloudSyncStatus === 'error'
+                ? 'Lỗi đồng bộ'
+                : 'Đã lưu tài khoản'}
+            </span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (onSignInGoogle ? onSignInGoogle() : onNavigate('settings'))}
+            title="Đăng nhập Google để lưu vĩnh viễn dữ liệu trên tài khoản và đồng bộ khi đổi máy/deploy Vercel"
+            className="hidden xl:inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-semibold bg-amber-400 hover:bg-amber-300 text-slate-900 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {isProdConnected ? <CheckCircle2 className="w-3.5 h-3.5" /> : <LogIn className="w-3.5 h-3.5" />}
+            <span>Lưu tài khoản</span>
+          </button>
+        )}
 
         {/* Notifications */}
         <div className="relative" ref={notifRef}>
@@ -205,12 +309,24 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={() => setAccountOpen((o) => !o)}
             className="flex items-center gap-2 pl-1 pr-2.5 h-10 rounded-full hover:bg-white/15 transition-colors cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-full bg-white text-[#0B5FD7] flex items-center justify-center shrink-0 shadow-xs ring-2 ring-white/40">
-              <UserCheck className="w-4 h-4" />
+            <div
+              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 overflow-hidden ${
+                tptAvatarUrl ? '' : 'bg-white/95 text-[#0B5FD7]'
+              }`}
+            >
+              {tptAvatarUrl ? (
+                <img
+                  src={tptAvatarUrl}
+                  alt={tptName || 'Tổng phụ trách Đội'}
+                  className="w-full h-full object-cover object-top"
+                />
+              ) : (
+                <UserCheck className="w-[18px] h-[18px]" />
+              )}
             </div>
-            <div className="hidden md:flex flex-col items-start leading-tight text-left">
-              <span className="text-[12.5px] font-semibold text-white whitespace-nowrap">
-                Tổng phụ trách
+            <div className="hidden md:flex flex-col items-start leading-tight text-left max-w-[140px]">
+              <span className="text-[12.5px] font-semibold text-white truncate max-w-full">
+                {tptName && tptName !== 'Giáo viên Tổng phụ trách Đội' ? tptName : 'Tổng phụ trách'}
               </span>
               <span className="text-[11px] text-blue-100 whitespace-nowrap">
                 {ROLE_LABELS[currentRole]}
@@ -220,9 +336,139 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
 
           {accountOpen && (
-            <div className="absolute right-0 mt-2 w-64 rounded-xl bg-white text-[#243247] border border-slate-200 shadow-xl p-2 z-40">
-              <div className="px-2.5 py-2 border-b border-slate-100 mb-1">
-                <div className="text-xs font-semibold text-[#243247]">Chuyển vai trò xem thử</div>
+            <div className="absolute right-0 mt-2 w-72 rounded-xl bg-white text-[#243247] border border-slate-200 shadow-xl p-2 z-40">
+              {/* Google Account Cloud Persistence Section */}
+              <div className="pb-2 mb-2 border-b border-slate-100 space-y-1">
+                <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                  Lưu trữ đám mây (tài khoản)
+                </div>
+                {cloudUserEmail ? (
+                  <>
+                    <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50/70 border border-emerald-100">
+                      <div className="text-xs font-semibold text-emerald-900 truncate">
+                        {cloudUserName || 'Tài khoản Google'}
+                      </div>
+                      <div className="text-[11px] text-emerald-700 truncate">{cloudUserEmail}</div>
+                    </div>
+                    {onSyncNow && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          onSyncNow();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-[#1E293B] hover:bg-blue-50 hover:text-[#0B5FD7] transition-colors cursor-pointer text-left"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 text-[#0B5FD7]" />
+                        <span>Lưu lên tài khoản ngay</span>
+                      </button>
+                    )}
+                    {onSignOutGoogle && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccountOpen(false);
+                          onSignOutGoogle();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Đăng xuất tài khoản Google</span>
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  onSignInGoogle && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        onSignInGoogle();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-semibold bg-[#0B5FD7] hover:bg-blue-700 text-white transition-colors cursor-pointer text-left"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      <span>Đăng nhập Google lưu vĩnh viễn</span>
+                    </button>
+                  )
+                )}
+              </div>
+
+              {canEditIdentity && (onOpenAvatarModal || onOpenEmblemModal) && (
+                <div className="pb-2 mb-2 border-b border-slate-100 space-y-1">
+                  <div className="px-2.5 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Hình ảnh nhận diện
+                  </div>
+                  {onOpenAvatarModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        onOpenAvatarModal();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-[#1E293B] hover:bg-blue-50 hover:text-[#0B5FD7] transition-colors cursor-pointer text-left"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-blue-50 text-[#0B5FD7] flex items-center justify-center shrink-0">
+                        <Camera className="w-4 h-4" />
+                      </span>
+                      <span>Thay ảnh Tổng phụ trách</span>
+                    </button>
+                  )}
+                  {onOpenEmblemModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        onOpenEmblemModal();
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-[#1E293B] hover:bg-amber-50 hover:text-amber-700 transition-colors cursor-pointer text-left"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                        <Award className="w-4 h-4" />
+                      </span>
+                      <span>Thay ảnh Huy hiệu Măng non</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {onOpenPasswordModal && (
+                <div className="pb-2 mb-2 border-b border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountOpen(false);
+                      onOpenPasswordModal();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-[#1E293B] hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      <KeyRound className="w-4 h-4" />
+                    </span>
+                    <span className="flex-1 min-w-0 truncate">
+                      {!passwordConfigured
+                        ? 'Thiết lập mật khẩu Admin'
+                        : passwordEnvManaged
+                        ? 'Thông tin mật khẩu máy chủ'
+                        : 'Đổi mật khẩu Admin'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              <div className="px-2.5 py-1.5 mb-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#243247]">Chế độ & Vai trò xem thử</span>
+                  {currentRole === 'VIEWER' ? (
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                      <Lock className="w-2.5 h-2.5" /> Khóa sửa
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full">
+                      <ShieldCheck className="w-2.5 h-2.5" /> Được sửa
+                    </span>
+                  )}
+                </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">
                   Kiểm tra phân quyền giao diện (backend Apps Script kiểm tra độc lập)
                 </div>
@@ -237,11 +483,16 @@ export const Header: React.FC<HeaderProps> = ({
                   }}
                   className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
                     currentRole === role
-                      ? 'bg-blue-50 text-[#2563EB] font-semibold'
+                      ? role === 'VIEWER'
+                        ? 'bg-amber-50 text-amber-800 font-semibold'
+                        : 'bg-blue-50 text-[#2563EB] font-semibold'
                       : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  <span>{ROLE_LABELS[role]}</span>
+                  <span>
+                    {ROLE_LABELS[role]}
+                    {role === 'ADMIN' ? ' (chỉnh sửa)' : role === 'VIEWER' ? ' (không sửa)' : ''}
+                  </span>
                   {currentRole === role && <span className="text-[11px]">Đang chọn</span>}
                 </button>
               ))}

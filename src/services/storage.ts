@@ -8,13 +8,46 @@ export function loadAppState(): AppState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(INITIAL_STATE);
     const parsed = JSON.parse(raw) as Partial<AppState>;
-    // Merge safely so newly added collections always exist
+    const base = structuredClone(INITIAL_STATE);
+    const mergedSchoolInfo = { ...base.schoolInfo, ...(parsed.schoolInfo || {}) };
+    if (mergedSchoolInfo.unionName === 'LIÊN ĐỘI TRƯỜNG THCS CHU VĂN AN') {
+      mergedSchoolInfo.unionName = base.schoolInfo.unionName;
+    }
+    if (mergedSchoolInfo.schoolName === 'Trường THCS Chu Văn An') {
+      mergedSchoolInfo.schoolName = base.schoolInfo.schoolName;
+    }
+    const migratedCampuses = Array.isArray(parsed.campuses)
+      ? parsed.campuses.map((c) => ({
+          ...c,
+          address: (c.address || '').replace(
+            'Trường THCS Chu Văn An',
+            'Liên đội trường TH & THCS Chu Văn An'
+          ),
+        }))
+      : base.campuses;
+    const migratedCongress = Array.isArray(parsed.congressRecords)
+      ? parsed.congressRecords.map((r) => ({
+          ...r,
+          title: (r.title || '').replace(
+            'Đại hội Liên đội Trường THCS Chu Văn An',
+            'Đại hội Liên đội trường TH & THCS Chu Văn An'
+          ),
+        }))
+      : base.congressRecords;
     return {
-      ...structuredClone(INITIAL_STATE),
+      ...base,
       ...parsed,
-      schoolInfo: { ...INITIAL_STATE.schoolInfo, ...(parsed.schoolInfo || {}) },
-      competitionConfig: { ...INITIAL_STATE.competitionConfig, ...(parsed.competitionConfig || {}) },
-      connectionSettings: { ...INITIAL_STATE.connectionSettings, ...(parsed.connectionSettings || {}) },
+      schoolInfo: mergedSchoolInfo,
+      campuses: migratedCampuses,
+      congressRecords: migratedCongress,
+      nhiDongClasses: Array.isArray(parsed.nhiDongClasses)
+        ? parsed.nhiDongClasses
+        : base.nhiDongClasses,
+      nhiDongStudents: Array.isArray(parsed.nhiDongStudents)
+        ? parsed.nhiDongStudents
+        : base.nhiDongStudents,
+      competitionConfig: { ...base.competitionConfig, ...(parsed.competitionConfig || {}) },
+      connectionSettings: { ...base.connectionSettings, ...(parsed.connectionSettings || {}) },
     };
   } catch {
     return structuredClone(INITIAL_STATE);

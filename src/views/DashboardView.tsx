@@ -12,6 +12,8 @@ import {
   BarChart3,
   MapPin,
   Medal,
+  Star,
+  Smile,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -40,6 +42,7 @@ interface DashboardViewProps {
   currentRole: UserRole;
   onNavigate: (menu: MenuId) => void;
   onSaveCover: (record: CoverImageRecord, actionLabel: string) => void;
+  onSaveBannerText: (yearLabel: string, slogan: string) => void;
   onRestoreCover: () => void;
   onDeleteCover: (id: string) => void;
   onToggleTaskStatus: (taskId: string) => void;
@@ -70,6 +73,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   currentRole,
   onNavigate,
   onSaveCover,
+  onSaveBannerText,
   onRestoreCover,
   onDeleteCover,
   onToggleTaskStatus,
@@ -90,6 +94,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () => teams.reduce((acc, t) => acc + Number(t.memberCount || 0), 0),
     [teams]
   );
+
+  const nhiDongClasses = useMemo(
+    () => (state.nhiDongClasses || []).filter((n) => n.academicYear === currentYear),
+    [state.nhiDongClasses, currentYear]
+  );
+
+  const totalNhiDongStudents = useMemo(() => {
+    const fromClasses = nhiDongClasses.reduce((acc, c) => acc + Number(c.studentCount || 0), 0);
+    if (fromClasses > 0) return fromClasses;
+    return (state.nhiDongStudents || []).filter((s) => s.academicYear === currentYear).length;
+  }, [nhiDongClasses, state.nhiDongStudents, currentYear]);
 
   const activities = useMemo(
     () => state.activities.filter((a) => a.academicYear === currentYear),
@@ -223,18 +238,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         currentCover={currentCover}
         history={state.coverImages}
         academicYear={currentYear}
+        bannerYearLabel={state.schoolInfo.bannerYearLabel}
+        bannerSlogan={state.schoolInfo.bannerSlogan}
         unionName={state.schoolInfo.unionName}
         canManageCover={perms.canManageCover}
         isProduction={state.connectionSettings.mode === 'PRODUCTION'}
         actorLabel={ROLE_LABELS[currentRole]}
         onSaveCover={onSaveCover}
+        onSaveBannerText={onSaveBannerText}
         onRestoreDefault={onRestoreCover}
         onDeleteCover={onDeleteCover}
         onNotify={onNotify}
       />
 
-      {/* 2. Six Pastel Horizontal KPI Cards */}
-      <section aria-label="Thống kê tổng quan" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
+      {/* 2. Eight Pastel Horizontal KPI Cards (2 rows x 4 cols) */}
+      <section aria-label="Thống kê tổng quan" className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
         {/* Card 1: Chi đội (Blue pastel) */}
         <button
           type="button"
@@ -266,6 +284,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {totalMembers > 0 ? totalMembers.toLocaleString('vi-VN') : '—'}
             </div>
             <div className="text-[12.5px] font-semibold text-[#0F766E]/85 truncate">Đội viên</div>
+          </div>
+        </button>
+
+        {/* Card 3: Lớp Nhi đồng (Sky pastel) */}
+        <button
+          type="button"
+          onClick={() => onNavigate('nhi-dong')}
+          className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#E6F7FF] border border-[#BFE9FF] hover:border-[#7DD3FC] transition-colors text-left cursor-pointer"
+        >
+          <span className="w-12 h-12 rounded-full bg-[#BAE6FD]/90 text-[#0284C7] flex items-center justify-center shrink-0">
+            <Star className="w-6 h-6" />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="text-[22px] font-extrabold text-[#0C4A6E] tabular-nums">
+              {nhiDongClasses.length > 0 ? nhiDongClasses.length : '—'}
+            </div>
+            <div className="text-[12.5px] font-semibold text-[#0369A1]/85 truncate">Lớp Nhi đồng</div>
+          </div>
+        </button>
+
+        {/* Card 4: Học sinh Nhi đồng (Peach/Orange pastel) */}
+        <button
+          type="button"
+          onClick={() => onNavigate('nhi-dong-students')}
+          className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-[#FFF1E6] border border-[#FFD8BA] hover:border-[#FDBA74] transition-colors text-left cursor-pointer"
+        >
+          <span className="w-12 h-12 rounded-full bg-[#FED7AA]/90 text-[#EA580C] flex items-center justify-center shrink-0">
+            <Smile className="w-6 h-6" />
+          </span>
+          <div className="min-w-0 leading-tight">
+            <div className="text-[22px] font-extrabold text-[#7C2D12] tabular-nums">
+              {totalNhiDongStudents > 0 ? totalNhiDongStudents.toLocaleString('vi-VN') : '—'}
+            </div>
+            <div className="text-[12.5px] font-semibold text-[#C2410C]/85 truncate">HS Nhi đồng</div>
           </div>
         </button>
 
@@ -587,17 +639,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               {pendingTasks.length === 0 ? (
                 <p className="text-xs text-rose-800/80">Hiện không có nhiệm vụ tồn đọng.</p>
               ) : (
-                pendingTasks.slice(0, 3).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onToggleTaskStatus(t.id)}
-                    className="w-full flex items-center gap-2 text-left text-[13px] font-medium text-[#881337] hover:text-[#BE123C] cursor-pointer"
-                  >
-                    <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
-                    <span className="truncate">{t.title}</span>
-                  </button>
-                ))
+                pendingTasks.slice(0, 3).map((t) =>
+                  perms.canEditUnionData ? (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => onToggleTaskStatus(t.id)}
+                      title="Nhấn để đánh dấu hoàn thành"
+                      className="w-full flex items-center gap-2 text-left text-[13px] font-medium text-[#881337] hover:text-[#BE123C] cursor-pointer"
+                    >
+                      <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
+                      <span className="truncate">{t.title}</span>
+                    </button>
+                  ) : (
+                    <div
+                      key={t.id}
+                      className="w-full flex items-center gap-2 text-left text-[13px] font-medium text-[#881337]/90 cursor-default"
+                    >
+                      <AlertCircle className="w-4 h-4 text-[#E11D48] shrink-0" />
+                      <span className="truncate">{t.title}</span>
+                    </div>
+                  )
+                )
               )}
             </div>
           </div>

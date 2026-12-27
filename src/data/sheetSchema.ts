@@ -23,7 +23,7 @@ export const GOOGLE_SHEETS_SCHEMA: SheetSchemaDef[] = [
   },
   {
     sheetName: '02_SCHOOL_INFO',
-    purpose: 'Thông tin chung Liên đội Trường THCS Chu Văn An',
+    purpose: 'Thông tin chung Liên đội trường TH & THCS Chu Văn An',
     primaryKey: 'info_id',
     relations: 'Độc lập',
     columns: ['info_id', 'union_name', 'school_name', 'council_parent', 'address', 'email', 'phone', 'tpt_name', 'principal_name', 'founded_year', 'updated_at'],

@@ -6,6 +6,8 @@ export type MenuId =
   | 'dashboard'
   | 'school-info'
   | 'teams'
+  | 'nhi-dong'
+  | 'nhi-dong-students'
   | 'students'
   | 'leaders'
   | 'congress'
@@ -64,6 +66,10 @@ export interface SchoolInfo {
   principalName: string;
   foundedYear: string;
   note: string;
+  tptAvatarUrl?: string;
+  emblemUrl?: string;
+  bannerYearLabel?: string;
+  bannerSlogan?: string;
 }
 
 export interface CoverImageRecord {
@@ -108,6 +114,22 @@ export interface Team {
   academicYear: string;
 }
 
+export interface NhiDongClass {
+  id: string;
+  code: string;
+  name: string;
+  grade: 1 | 2 | 3 | 4 | 5;
+  className: string;
+  campusId: CampusId;
+  homeroomTeacher: string;
+  starLeaderName: string;
+  starCount: number;
+  studentCount: number;
+  status: 'Hoạt động' | 'Tạm dừng' | 'Chuyển năm';
+  academicYear: string;
+  note?: string;
+}
+
 export interface Student {
   id: string;
   studentCode: string;
@@ -117,6 +139,19 @@ export interface Student {
   campusId: CampusId;
   admissionDate: string;
   status: 'Đội viên' | 'Chưa kết nạp' | 'Trưởng thành Đội' | 'Chuyển sinh hoạt';
+  trainingResult: string;
+  academicYear: string;
+}
+
+export interface NhiDongStudent {
+  id: string;
+  studentCode: string;
+  fullName: string;
+  className: string;
+  nhiDongClassId: string;
+  campusId: CampusId;
+  joinDate: string;
+  status: 'Nhi đồng' | 'Đang sinh hoạt Sao' | 'Chuẩn bị kết nạp Đội' | 'Đã kết nạp Đội' | 'Chuyển trường';
   trainingResult: string;
   academicYear: string;
 }
@@ -467,6 +502,8 @@ export interface AppState {
   coverImages: CoverImageRecord[];
   galleryPhotos: GalleryPhoto[];
   teams: Team[];
+  nhiDongClasses: NhiDongClass[];
+  nhiDongStudents: NhiDongStudent[];
   students: Student[];
   leaders: TeamLeader[];
   congressRecords: CongressRecord[];

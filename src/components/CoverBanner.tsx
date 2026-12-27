@@ -10,6 +10,7 @@ import {
   Move,
   Check,
   AlertCircle,
+  Pencil,
 } from 'lucide-react';
 import { CoverImageRecord } from '../types';
 import { DEFAULT_COVER_URL } from '../data/seedData';
@@ -20,33 +21,47 @@ interface CoverBannerProps {
   currentCover: CoverImageRecord;
   history: CoverImageRecord[];
   academicYear: string;
+  bannerYearLabel?: string;
+  bannerSlogan?: string;
   unionName: string;
   canManageCover: boolean;
   isProduction: boolean;
   actorLabel: string;
   onSaveCover: (record: CoverImageRecord, modeLabel: string) => void;
+  onSaveBannerText?: (yearLabel: string, slogan: string) => void;
   onRestoreDefault: () => void;
   onDeleteCover: (id: string) => void;
   onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
+const DEFAULT_BANNER_SLOGAN = 'Thiếu nhi Việt Nam – Tiến bước lên Đoàn';
+
 export const CoverBanner: React.FC<CoverBannerProps> = ({
   currentCover,
   history,
   academicYear,
+  bannerYearLabel,
+  bannerSlogan,
   unionName,
   canManageCover,
   isProduction,
   actorLabel,
   onSaveCover,
+  onSaveBannerText,
   onRestoreDefault,
   onDeleteCover,
   onNotify,
 }) => {
   const [editorOpen, setEditorOpen] = useState(false);
+  const [textModalOpen, setTextModalOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [imgError, setImgError] = useState(false);
+
+  const displayedYear = (bannerYearLabel || '').trim() || academicYear;
+  const displayedSlogan = (bannerSlogan || '').trim() || DEFAULT_BANNER_SLOGAN;
+  const [draftYearLabel, setDraftYearLabel] = useState(displayedYear);
+  const [draftSlogan, setDraftSlogan] = useState(displayedSlogan);
 
   const [draftUrl, setDraftUrl] = useState(currentCover.url);
   const [draftFileName, setDraftFileName] = useState(currentCover.fileName);
@@ -143,7 +158,7 @@ export const CoverBanner: React.FC<CoverBannerProps> = ({
           {!imgError ? (
             <img
               src={currentCover.url}
-              alt="Ảnh bìa Liên đội Trường THCS Chu Văn An"
+              alt="Ảnh bìa Liên đội trường TH & THCS Chu Văn An"
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
               style={{
@@ -199,6 +214,21 @@ export const CoverBanner: React.FC<CoverBannerProps> = ({
             <History className="w-3.5 h-3.5 text-[#0B5FD7]" />
             <span className="hidden sm:inline">Lịch sử</span>
           </button>
+          {canManageCover && onSaveBannerText && (
+            <button
+              type="button"
+              onClick={() => {
+                setDraftYearLabel(displayedYear);
+                setDraftSlogan(displayedSlogan);
+                setTextModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-[#1E3A8A] text-xs font-semibold shadow-xs border border-blue-200/80 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Pencil className="w-3.5 h-3.5 text-[#0B5FD7]" />
+              <span className="hidden sm:inline">Sửa năm học &amp; khẩu hiệu</span>
+              <span className="sm:hidden">Sửa chữ</span>
+            </button>
+          )}
           {canManageCover && (
             <button
               type="button"
@@ -225,13 +255,13 @@ export const CoverBanner: React.FC<CoverBannerProps> = ({
             Sổ Công tác Đội điện tử
           </h2>
           <div className="mt-2.5 inline-flex items-center px-5 py-1.5 rounded-full bg-gradient-to-r from-[#0B5FD7] to-[#1D4ED8] text-white text-xs sm:text-sm font-bold tracking-wide shadow-sm">
-            NĂM HỌC {academicYear}
+            NĂM HỌC {displayedYear}
           </div>
           <p
             style={{ textShadow: '0 1px 2px rgba(255,255,255,0.95)' }}
             className="mt-2 text-xs sm:text-[15px] font-semibold italic text-[#0B5FD7]"
           >
-            Thiếu nhi Việt Nam – Tiến bước lên Đoàn
+            {displayedSlogan}
           </p>
         </div>
       </div>
@@ -392,6 +422,93 @@ export const CoverBanner: React.FC<CoverBannerProps> = ({
           setEditorOpen(false);
         }}
       />
+      <Modal
+        open={textModalOpen}
+        title="Chỉnh sửa năm học & khẩu hiệu"
+        subtitle="Nội dung này hiển thị trực tiếp trên ảnh bìa trang Tổng quan và được lưu đồng bộ cùng tài khoản."
+        maxWidthClass="max-w-xl"
+        onClose={() => setTextModalOpen(false)}
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-sky-200 bg-gradient-to-r from-[#EAF5FF] to-[#D6EEFF] px-4 py-5 flex flex-col items-center text-center">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-[#0C3D86]">
+              {unionName}
+            </div>
+            <div
+              style={{ textShadow: '0 1px 0 #FFFFFF' }}
+              className="mt-0.5 text-lg font-extrabold text-[#DC2626] uppercase"
+            >
+              Sổ Công tác Đội điện tử
+            </div>
+            <div className="mt-2 inline-flex items-center px-4 py-1 rounded-full bg-gradient-to-r from-[#0B5FD7] to-[#1D4ED8] text-white text-xs font-bold tracking-wide shadow-xs">
+              NĂM HỌC {draftYearLabel.trim() || academicYear}
+            </div>
+            <div className="mt-1.5 text-xs sm:text-[13px] font-semibold italic text-[#0B5FD7]">
+              {draftSlogan.trim() || DEFAULT_BANNER_SLOGAN}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Năm học hiển thị trên bìa
+            </label>
+            <input
+              type="text"
+              value={draftYearLabel}
+              onChange={(e) => setDraftYearLabel(e.target.value)}
+              placeholder="Ví dụ: 2026–2027"
+              className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Khẩu hiệu của năm học
+            </label>
+            <input
+              type="text"
+              value={draftSlogan}
+              onChange={(e) => setDraftSlogan(e.target.value)}
+              placeholder={DEFAULT_BANNER_SLOGAN}
+              className="w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={() => {
+                setDraftYearLabel(academicYear);
+                setDraftSlogan(DEFAULT_BANNER_SLOGAN);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm text-slate-700 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Khôi phục mặc định
+            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTextModalOpen(false)}
+                className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanYear = draftYearLabel.trim() || academicYear;
+                  const cleanSlogan = draftSlogan.trim() || DEFAULT_BANNER_SLOGAN;
+                  onSaveBannerText?.(cleanYear, cleanSlogan);
+                  setTextModalOpen(false);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-medium cursor-pointer"
+              >
+                <Check className="w-4 h-4" /> Lưu thay đổi
+              </button>
+            </div>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 };

@@ -35,9 +35,13 @@ import {
   Home,
   FileStack,
   Cpu,
+  Camera,
+  Star,
+  Smile,
 } from 'lucide-react';
 import { NAV_GROUPS } from '../data/navigation';
 import { MenuId } from '../types';
+import { DefaultMangNonEmblem } from './IdentityImageModal';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard,
@@ -68,6 +72,8 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   ShieldCheck,
   Settings,
   DatabaseBackup,
+  Star,
+  Smile,
 };
 
 const GROUP_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -96,6 +102,9 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  emblemUrl?: string;
+  canEditIdentity?: boolean;
+  onOpenEmblemModal?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -105,6 +114,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  emblemUrl,
+  canEditIdentity = false,
+  onOpenEmblemModal,
 }) => {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const defaults: Record<string, boolean> = {};
@@ -165,30 +177,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const hideTooltip = () => setTooltip(null);
 
-  /* Clean bright Youth Pioneer emblem badge (red-gold star & scarf-inspired crest) */
-  const renderBrandEmblem = (compact = false) => (
-    <div
-      className={`${
-        compact ? 'w-11 h-11' : 'w-14 h-14'
-      } rounded-full bg-gradient-to-br from-[#FDE047] via-[#FACC15] to-[#EF4444] p-[3px] shadow-sm flex items-center justify-center shrink-0`}
-    >
-      <div className="w-full h-full rounded-full bg-gradient-to-b from-[#EF4444] to-[#B91C1C] flex items-center justify-center relative overflow-hidden">
-        <svg viewBox="0 0 40 40" className={compact ? 'w-7 h-7' : 'w-9 h-9'} fill="none" aria-hidden="true">
-          {/* Five-pointed gold star */}
-          <path
-            d="M20 6L22.9 14.2H31.5L24.5 19.1L27.1 27.3L20 22.3L12.9 27.3L15.5 19.1L8.5 14.2H17.1L20 6Z"
-            fill="#FDE047"
+  /* Huy hiệu Măng non badge (frameless object-contain for uploaded image, default crest SVG otherwise) */
+  const renderBrandEmblem = (compact = false) => {
+    if (emblemUrl) {
+      return (
+        <div
+          className={`${
+            compact ? 'w-11 h-11' : 'w-16 h-16'
+          } flex items-center justify-center shrink-0`}
+        >
+          <img
+            src={emblemUrl}
+            alt="Huy hiệu Măng non"
+            className="w-full h-full object-contain"
           />
-          {/* Stylized young sprout / scarf curve */}
-          <path
-            d="M11 31C14.5 26 19 25 20 25C21 25 25.5 26 29 31C25 32.5 15 32.5 11 31Z"
-            fill="#FFFFFF"
-            fillOpacity="0.95"
-          />
-        </svg>
+        </div>
+      );
+    }
+    return (
+      <div
+        className={`${
+          compact ? 'w-11 h-11' : 'w-14 h-14'
+        } rounded-full bg-gradient-to-b from-[#EF4444] to-[#B91C1C] flex items-center justify-center shrink-0 overflow-hidden`}
+      >
+        <DefaultMangNonEmblem className={compact ? 'w-7 h-7' : 'w-9 h-9'} />
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderSidebarBody = (isMobileDrawer = false) => {
     const isCollapsed = !isMobileDrawer && collapsed;
@@ -225,34 +240,60 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
 
           {!isCollapsed ? (
-            <button
-              type="button"
-              onClick={() => {
-                onSelect('dashboard');
-                if (isMobileDrawer) onCloseMobile();
-              }}
-              className="flex flex-col items-center gap-2 text-center cursor-pointer group focus:outline-none"
-            >
-              {renderBrandEmblem(false)}
-              <div className="leading-tight">
+            <div className="flex flex-col items-center gap-2 text-center">
+              <div className="relative group/emblem">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect('dashboard');
+                    if (isMobileDrawer) onCloseMobile();
+                  }}
+                  className="block rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                  aria-label="Về trang Tổng quan"
+                >
+                  {renderBrandEmblem(false)}
+                </button>
+                {canEditIdentity && onOpenEmblemModal && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenEmblemModal();
+                    }}
+                    title="Thay ảnh Huy hiệu Măng non"
+                    aria-label="Thay ảnh Huy hiệu Măng non"
+                    className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full bg-white hover:bg-blue-50 text-[#0B5FD7] border border-blue-200 shadow-sm flex items-center justify-center transition-transform duration-150 hover:scale-110 cursor-pointer"
+                  >
+                    <Camera className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect('dashboard');
+                  if (isMobileDrawer) onCloseMobile();
+                }}
+                className="leading-tight cursor-pointer group focus:outline-none"
+              >
                 <div className="text-[16px] font-bold tracking-tight text-[#0B5FD7] group-hover:text-blue-700 transition-colors">
                   SỔ CÔNG TÁC ĐỘI
                 </div>
-                <div className="text-[11.5px] font-bold tracking-wider text-[#DC2626] mt-0.5">
-                  THCS CHU VĂN AN
+                <div className="text-[10.5px] font-bold tracking-wider text-[#DC2626] mt-0.5">
+                  TH &amp; THCS CHU VĂN AN
                 </div>
-              </div>
-            </button>
+              </button>
+            </div>
           ) : (
             <button
               type="button"
               onClick={onToggleCollapse}
               onMouseEnter={(e) =>
-                showTooltip(e, 'Sổ Công tác Đội — THCS Chu Văn An', 'Mở rộng menu', '#0B5FD7')
+                showTooltip(e, 'Sổ Công tác Đội — TH & THCS Chu Văn An', 'Mở rộng menu', '#0B5FD7')
               }
               onMouseLeave={hideTooltip}
               onFocus={(e) =>
-                showTooltip(e, 'Sổ Công tác Đội — THCS Chu Văn An', 'Mở rộng menu', '#0B5FD7')
+                showTooltip(e, 'Sổ Công tác Đội — TH & THCS Chu Văn An', 'Mở rộng menu', '#0B5FD7')
               }
               onBlur={hideTooltip}
               aria-label="Mở rộng thanh menu"

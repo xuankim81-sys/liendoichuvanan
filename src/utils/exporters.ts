@@ -73,7 +73,7 @@ export function exportHtmlToWord(
     <body>
       <div class="doc-header">
         <div class="doc-header-left">
-          <div><strong>TRƯỜNG THCS CHU VĂN AN</strong></div>
+          <div><strong>TRƯỜNG TH & THCS CHU VĂN AN</strong></div>
           <div><strong>LIÊN ĐỘI TNTP HỒ CHÍ MINH</strong></div>
           <div>-----------</div>
         </div>

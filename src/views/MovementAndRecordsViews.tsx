@@ -535,6 +535,7 @@ export const ReportsView: React.FC<BaseProps> = ({ state, currentYear, onNotify 
       ``,
       `I. SỐ LIỆU TỔNG HỢP TỰ ĐỘNG (KHÔNG NHẬP LẶP)`,
       `- Tổng số Chi đội: ${teams.length} Chi đội`,
+      `- Tổng số lớp Nhi đồng: ${state.nhiDongClasses.filter((n) => n.academicYear === currentYear && (campusFilter === 'ALL' || n.campusId === campusFilter)).length} lớp`,
       `- Tổng sĩ số đội viên (theo Chi đội): ${memberTotal} đội viên`,
       `- Số hoạt động đã thực hiện: ${doneAct} / ${activities.length} hoạt động`,
       `- Số bản ghi điểm thi đua đã lưu: ${scores.length} lượt`,
@@ -543,7 +544,7 @@ export const ReportsView: React.FC<BaseProps> = ({ state, currentYear, onNotify 
       ``,
       state.connectionSettings.mode === 'PREVIEW'
         ? `Lưu ý: Dữ liệu trích xuất từ chế độ Xem trước (mẫu). Cần kiểm tra số liệu thực tế trước khi phát hành chính thức.`
-        : `Nguồn dữ liệu: Google Sheets Liên đội Trường THCS Chu Văn An.`,
+        : `Nguồn dữ liệu: Google Sheets Liên đội trường TH & THCS Chu Văn An.`,
     ].join('\n');
     return summaryText;
   }, [reportType, campusFilter, teams, activities, scores, state, currentYear]);

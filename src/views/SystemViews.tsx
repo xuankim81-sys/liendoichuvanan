@@ -13,10 +13,19 @@ import {
   Loader2,
   AlertTriangle,
   Wifi,
+  Camera,
+  UserCheck,
+  KeyRound,
+  Cloud,
+  CloudOff,
+  LogIn,
+  LogOut,
+  RefreshCw,
 } from 'lucide-react';
 import { AppState, ConnectionSettings, UserRole } from '../types';
 import { GOOGLE_SHEETS_SCHEMA } from '../data/sheetSchema';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { DefaultMangNonEmblem } from '../components/IdentityImageModal';
 import { callGasApi } from '../services/storage';
 import { downloadJsonFile, formatDateTimeNow, generateId } from '../utils/exporters';
 import { getPermissions, ROLE_LABELS } from '../utils/permissions';
@@ -29,6 +38,20 @@ interface BaseProps {
   onReplaceState: (next: AppState) => void;
   onResetPreview: () => void;
   onNotify: (type: 'success' | 'error' | 'info', text: string) => void;
+  onOpenAvatarModal?: () => void;
+  onOpenEmblemModal?: () => void;
+  passwordConfigured?: boolean;
+  passwordEnvManaged?: boolean;
+  onOpenPasswordModal?: () => void;
+  cloudUserEmail?: string | null;
+  cloudUserName?: string | null;
+  cloudSyncStatus?: 'idle' | 'syncing' | 'synced' | 'error';
+  cloudLastSyncedAt?: string | null;
+  cloudSyncError?: string | null;
+  onSignInGoogle?: () => void;
+  onSignOutGoogle?: () => void;
+  onSyncNow?: () => void;
+  onPullFromCloud?: () => void;
 }
 
 /* ==================== 1. TRỢ LÝ AI (GEMINI SERVER-SIDE) ==================== */
@@ -305,8 +328,28 @@ export const UsersView: React.FC<BaseProps> = ({ state, currentRole, onNotify })
 };
 
 /* ==================== 4. CÀI ĐẶT & CẤU TRÚC 30 SHEET ==================== */
-export const SettingsView: React.FC<BaseProps> = ({ state, currentRole, onUpdateState, onNotify }) => {
+export const SettingsView: React.FC<BaseProps> = ({
+  state,
+  currentRole,
+  onUpdateState,
+  onNotify,
+  onOpenAvatarModal,
+  onOpenEmblemModal,
+  passwordConfigured = false,
+  passwordEnvManaged = false,
+  onOpenPasswordModal,
+  cloudUserEmail = null,
+  cloudUserName = null,
+  cloudSyncStatus = 'idle',
+  cloudLastSyncedAt = null,
+  cloudSyncError = null,
+  onSignInGoogle,
+  onSignOutGoogle,
+  onSyncNow,
+  onPullFromCloud,
+}) => {
   const perms = getPermissions(currentRole);
+  const canEditIdentity = currentRole === 'ADMIN' || currentRole === 'TPT';
   const [conn, setConn] = useState<ConnectionSettings>(state.connectionSettings);
   const [testing, setTesting] = useState(false);
   const [testMessage, setTestMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -335,6 +378,268 @@ export const SettingsView: React.FC<BaseProps> = ({ state, currentRole, onUpdate
 
   return (
     <div className="space-y-6">
+      {/* Cloud Account Persistence Card (Firebase Firestore + Local Cache) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <h2 className="text-base font-semibold text-[#243247] flex items-center gap-2">
+              {cloudSyncStatus === 'error' ? (
+                <CloudOff className="w-4 h-4 text-rose-500" />
+              ) : (
+                <Cloud className="w-4 h-4 text-[#16A34A]" />
+              )}
+              Lưu trữ vĩnh viễn trên Tài khoản & Máy tính (Firebase + Vercel)
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Dữ liệu luôn được lưu tức thì trên <strong>máy tính này</strong> (dùng được khi mất mạng) và tự động đồng bộ vĩnh viễn vào <strong>tài khoản Google</strong> của bạn trên Firebase Firestore để không bao giờ bị mất khi cập nhật hoặc deploy lên Vercel.
+            </p>
+          </div>
+          {cloudUserEmail ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold shrink-0">
+              <Check className="w-3.5 h-3.5" />
+              {cloudSyncStatus === 'syncing'
+                ? 'Đang đồng bộ...'
+                : cloudLastSyncedAt
+                ? `Đã đồng bộ (${cloudLastSyncedAt})`
+                : 'Đã kết nối tài khoản'}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold shrink-0">
+              Chỉ đang lưu trên máy tính
+            </span>
+          )}
+        </div>
+
+        {cloudSyncError && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 break-words">
+            {cloudSyncError}
+          </div>
+        )}
+
+        {cloudUserEmail ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-[#243247] truncate">
+                {cloudUserName || 'Tài khoản Google'}
+              </div>
+              <div className="text-xs text-slate-500 truncate">{cloudUserEmail}</div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onSyncNow && (
+                <button
+                  type="button"
+                  disabled={cloudSyncStatus === 'syncing'}
+                  onClick={onSyncNow}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                >
+                  {cloudSyncStatus === 'syncing' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  Lưu lên tài khoản ngay
+                </button>
+              )}
+              {onPullFromCloud && (
+                <button
+                  type="button"
+                  onClick={onPullFromCloud}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#0B5FD7]" />
+                  Tải từ tài khoản
+                </button>
+              )}
+              {onSignOutGoogle && (
+                <button
+                  type="button"
+                  onClick={onSignOutGoogle}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-xs font-medium cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Đăng xuất
+                </button>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-blue-50/70 border border-blue-100">
+            <p className="text-xs text-slate-700 leading-relaxed max-w-2xl">
+              Đăng nhập bằng tài khoản Google để kích hoạt sao lưu đám mây tự động. Khi mở lại trên máy tính khác hoặc tên miền Vercel mới, chỉ cần đăng nhập đúng tài khoản này để khôi phục toàn bộ dữ liệu và hình ảnh.
+            </p>
+            {onSignInGoogle && (
+              <button
+                type="button"
+                onClick={onSignInGoogle}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B5FD7] hover:bg-blue-700 text-white text-sm font-medium shrink-0 cursor-pointer"
+              >
+                <LogIn className="w-4 h-4" />
+                Đăng nhập Google
+              </button>
+            )}
+          </div>
+        )}
+
+        <p className="text-[11.5px] text-slate-500">
+          Lưu ý khi deploy lên Vercel: Hãy thêm tên miền Vercel của bạn (ví dụ <span className="font-mono">ten-app.vercel.app</span>) vào mục <strong>Authentication → Settings → Authorized domains</strong> trên Firebase Console để nút đăng nhập Google hoạt động bình thường.
+        </p>
+      </div>
+
+      {/* Password & Mode Lock Security Card */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <h2 className="text-base font-semibold text-[#243247] flex items-center gap-2">
+            <KeyRound className="w-4 h-4 text-[#0B5FD7]" /> Bảo mật & Mật khẩu chuyển quyền Admin / Chỉ xem
+          </h2>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            {passwordEnvManaged
+              ? 'Mật khẩu hiện đang được quản lý an toàn qua biến môi trường ADMIN_PASSWORD (Settings > Secrets).'
+              : passwordConfigured
+              ? 'Đã thiết lập mật khẩu trên máy chủ (đã mã hóa an toàn). Mọi thao tác chuyển giữa quyền Admin và Chỉ xem đều yêu cầu nhập đúng mật khẩu.'
+              : 'Chưa thiết lập mật khẩu quản trị. Hãy tạo mật khẩu lần đầu để khóa/mở quyền chỉnh sửa giữa Admin và Chỉ xem.'}
+          </p>
+        </div>
+        {onOpenPasswordModal && (
+          <button
+            type="button"
+            onClick={onOpenPasswordModal}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0B5FD7] hover:bg-blue-700 text-white text-sm font-medium shrink-0 cursor-pointer transition-colors"
+          >
+            <KeyRound className="w-4 h-4" />
+            {!passwordConfigured
+              ? 'Thiết lập mật khẩu'
+              : passwordEnvManaged
+              ? 'Xem hướng dẫn đổi'
+              : 'Đổi mật khẩu'}
+          </button>
+        )}
+      </div>
+
+      {/* Identity Images Card: Huy hiệu Măng non & Ảnh Tổng phụ trách */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[#243247] flex items-center gap-2">
+            <Camera className="w-4 h-4 text-[#0B5FD7]" /> Hình ảnh nhận diện Liên đội & Tổng phụ trách
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Tùy chỉnh Huy hiệu Măng non ở thanh menu bên trái và ảnh đại diện người Tổng phụ trách ở góc trên bên phải.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Huy hiệu Măng non */}
+          <div className="flex items-center gap-4 p-4 rounded-xl border border-slate-200/80 bg-slate-50/50">
+            {state.schoolInfo.emblemUrl ? (
+              <div className="w-16 h-16 flex items-center justify-center shrink-0">
+                <img
+                  src={state.schoolInfo.emblemUrl}
+                  alt="Huy hiệu Măng non"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-gradient-to-b from-[#EF4444] to-[#B91C1C] flex items-center justify-center overflow-hidden shrink-0">
+                <DefaultMangNonEmblem className="w-10 h-10" />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-[#243247]">Huy hiệu Măng non</div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                {state.schoolInfo.emblemUrl ? 'Đang dùng ảnh tùy chỉnh' : 'Đang dùng huy hiệu mặc định'}
+              </div>
+              {canEditIdentity && onOpenEmblemModal && (
+                <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                  <button
+                    type="button"
+                    onClick={onOpenEmblemModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B5FD7] hover:bg-blue-700 text-white text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    <Camera className="w-3.5 h-3.5" /> Thay huy hiệu
+                  </button>
+                  {state.schoolInfo.emblemUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateState(
+                          (prev) => ({
+                            ...prev,
+                            schoolInfo: { ...prev.schoolInfo, emblemUrl: undefined },
+                          }),
+                          'Nhận diện',
+                          'RESET_EMBLEM',
+                          'Khôi phục Huy hiệu Măng non mặc định'
+                        );
+                        onNotify('success', 'Đã khôi phục Huy hiệu Măng non mặc định.');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Mặc định
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Ảnh Tổng phụ trách */}
+          <div className="flex items-center gap-4 p-4 rounded-xl border border-slate-200/80 bg-slate-50/50">
+            <div
+              className={`w-16 h-16 rounded-full flex items-center justify-center shrink-0 overflow-hidden ${
+                state.schoolInfo.tptAvatarUrl ? '' : 'bg-blue-50 text-[#0B5FD7]'
+              }`}
+            >
+              {state.schoolInfo.tptAvatarUrl ? (
+                <img
+                  src={state.schoolInfo.tptAvatarUrl}
+                  alt={state.schoolInfo.tptName}
+                  className="w-full h-full object-cover object-top"
+                />
+              ) : (
+                <UserCheck className="w-7 h-7" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-semibold text-[#243247] truncate">
+                {state.schoolInfo.tptName || 'Giáo viên Tổng phụ trách'}
+              </div>
+              <div className="text-xs text-slate-500 mt-0.5">
+                {state.schoolInfo.tptAvatarUrl ? 'Đang dùng ảnh đại diện tùy chỉnh' : 'Đang dùng biểu tượng mặc định'}
+              </div>
+              {canEditIdentity && onOpenAvatarModal && (
+                <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                  <button
+                    type="button"
+                    onClick={onOpenAvatarModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B5FD7] hover:bg-blue-700 text-white text-xs font-medium cursor-pointer transition-colors"
+                  >
+                    <Camera className="w-3.5 h-3.5" /> Thay ảnh đại diện
+                  </button>
+                  {state.schoolInfo.tptAvatarUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateState(
+                          (prev) => ({
+                            ...prev,
+                            schoolInfo: { ...prev.schoolInfo, tptAvatarUrl: undefined },
+                          }),
+                          'Nhận diện',
+                          'RESET_TPT_AVATAR',
+                          'Gỡ ảnh đại diện Tổng phụ trách'
+                        );
+                        onNotify('success', 'Đã gỡ ảnh đại diện Tổng phụ trách.');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Mặc định
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Connection panel */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <div className="flex items-start justify-between gap-3">
@@ -477,25 +782,27 @@ export const BackupView: React.FC<BaseProps> = ({ state, currentRole, onUpdateSt
   const handleExportBackup = () => {
     const fileName = `cva_lien_doi_backup_${new Date().toISOString().slice(0, 10)}.json`;
     downloadJsonFile(state, fileName);
-    onUpdateState(
-      (prev) => ({
-        ...prev,
-        backupLogs: [
-          {
-            id: generateId('BK'),
-            timestamp: formatDateTimeNow(),
-            fileName,
-            createdBy: ROLE_LABELS[currentRole],
-            recordCount: countRecords,
-            note: 'Sao lưu toàn bộ dữ liệu JSON từ ứng dụng',
-          },
-          ...prev.backupLogs,
-        ],
-      }),
-      'Sao lưu',
-      'EXPORT_BACKUP',
-      fileName
-    );
+    if (perms.canManageBackup) {
+      onUpdateState(
+        (prev) => ({
+          ...prev,
+          backupLogs: [
+            {
+              id: generateId('BK'),
+              timestamp: formatDateTimeNow(),
+              fileName,
+              createdBy: ROLE_LABELS[currentRole],
+              recordCount: countRecords,
+              note: 'Sao lưu toàn bộ dữ liệu JSON từ ứng dụng',
+            },
+            ...prev.backupLogs,
+          ],
+        }),
+        'Sao lưu',
+        'EXPORT_BACKUP',
+        fileName
+      );
+    }
     onNotify('success', `Đã tải xuống bản sao lưu ${fileName}.`);
   };
 

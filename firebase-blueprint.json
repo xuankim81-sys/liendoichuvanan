@@ -1,0 +1,160 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Hồ sơ tài khoản người dùng đã đăng nhập Google (không lưu email công khai trong collection dùng chung).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["USER", "ADMIN"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Thông tin gốc của Sổ Công tác Đội điện tử thuộc một tài khoản Google.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "number"
+        },
+        "unionName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "currentYear": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "syncRevision": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "schemaVersion", "unionName", "schoolName", "currentYear", "syncRevision", "createdAt", "updatedAt"]
+    },
+    "WorkspaceChunk": {
+      "title": "WorkspaceChunk",
+      "description": "Phân mảnh dữ liệu gốc (native map/array) theo nhóm nghiệp vụ để không vượt giới hạn 1MB mỗi document Firestore.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chunkKey": {
+          "type": "string",
+          "enum": [
+            "schoolInfo",
+            "organization",
+            "planning",
+            "competition",
+            "movements",
+            "records",
+            "logs",
+            "mediaMeta"
+          ]
+        },
+        "payload": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "chunkKey", "payload", "updatedAt"]
+    },
+    "WorkspaceAsset": {
+      "title": "WorkspaceAsset",
+      "description": "Tài nguyên hình ảnh nhỏ đã nén (ảnh đại diện Tổng phụ trách, Huy hiệu Măng non, ảnh bìa gọn nhẹ).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assetKey": {
+          "type": "string",
+          "enum": ["tptAvatar", "emblem", "coverActive"]
+        },
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 380000
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "assetKey", "dataUrl", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Hồ sơ tài khoản riêng tư của từng người dùng."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Document gốc lưu thông tin đồng bộ của Sổ Công tác Đội theo tài khoản."
+    },
+    "/workspaces/{workspaceId}/chunks/{chunkKey}": {
+      "schema": { "$ref": "#/entities/WorkspaceChunk" },
+      "description": "Các nhóm dữ liệu nghiệp vụ dạng map/list gốc."
+    },
+    "/workspaces/{workspaceId}/assets/{assetKey}": {
+      "schema": { "$ref": "#/entities/WorkspaceAsset" },
+      "description": "Ảnh đại diện Tổng phụ trách, Huy hiệu Măng non và ảnh bìa nén nhẹ."
+    }
+  }
+}

@@ -27,6 +27,25 @@ const INITIAL_TEAMS = [
   { id: 'T-8C1', code: '8C1', name: 'Chi đội 8C1', grade: 8 as const, className: '8C1', campusId: 'CAMPUS_2' as const, homeroomTeacher: 'Đoàn Thị Ngọc', teamLeaderName: 'Phan Quốc Bảo', memberCount: 30, status: 'Hoạt động' as const, academicYear: '2026–2027' },
 ];
 
+const INITIAL_NHI_DONG_CLASSES = [
+  // Điểm chính: 6 lớp Nhi đồng (Khối 1, 2, 3)
+  { id: 'ND-1A1', code: '1A1', name: 'Lớp Nhi đồng 1A1', grade: 1 as const, className: '1A1', campusId: 'MAIN' as const, homeroomTeacher: 'Nguyễn Thị Hương', starLeaderName: 'Trần Gia Hân', starCount: 3, studentCount: 32, status: 'Hoạt động' as const, academicYear: '2026–2027', note: 'Sinh hoạt Sao thứ Năm hàng tuần' },
+  { id: 'ND-1A2', code: '1A2', name: 'Lớp Nhi đồng 1A2', grade: 1 as const, className: '1A2', campusId: 'MAIN' as const, homeroomTeacher: 'Lê Thị Thu Trang', starLeaderName: 'Phạm Bảo Nam', starCount: 3, studentCount: 31, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+  { id: 'ND-2A1', code: '2A1', name: 'Lớp Nhi đồng 2A1', grade: 2 as const, className: '2A1', campusId: 'MAIN' as const, homeroomTeacher: 'Phạm Thị Ngọc Bích', starLeaderName: 'Nguyễn Minh Anh', starCount: 3, studentCount: 34, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+  { id: 'ND-2A2', code: '2A2', name: 'Lớp Nhi đồng 2A2', grade: 2 as const, className: '2A2', campusId: 'MAIN' as const, homeroomTeacher: 'Hoàng Thị Mai', starLeaderName: 'Vũ Quang Huy', starCount: 3, studentCount: 33, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+  { id: 'ND-3A1', code: '3A1', name: 'Lớp Nhi đồng 3A1', grade: 3 as const, className: '3A1', campusId: 'MAIN' as const, homeroomTeacher: 'Trần Thị Hồng Nhung', starLeaderName: 'Đỗ Khánh Chi', starCount: 4, studentCount: 36, status: 'Hoạt động' as const, academicYear: '2026–2027', note: 'Chuẩn bị bồi dưỡng kết nạp Đội' },
+  { id: 'ND-3A2', code: '3A2', name: 'Lớp Nhi đồng 3A2', grade: 3 as const, className: '3A2', campusId: 'MAIN' as const, homeroomTeacher: 'Đặng Thị Lan', starLeaderName: 'Bùi Đức Anh', starCount: 3, studentCount: 35, status: 'Hoạt động' as const, academicYear: '2026–2027', note: 'Chuẩn bị bồi dưỡng kết nạp Đội' },
+
+  // Điểm trường 1: 3 lớp Nhi đồng
+  { id: 'ND-1B1', code: '1B1', name: 'Lớp Nhi đồng 1B1', grade: 1 as const, className: '1B1', campusId: 'CAMPUS_1' as const, homeroomTeacher: 'Võ Thị Tuyết', starLeaderName: 'Lý Thảo Nguyên', starCount: 3, studentCount: 28, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+  { id: 'ND-2B1', code: '2B1', name: 'Lớp Nhi đồng 2B1', grade: 2 as const, className: '2B1', campusId: 'CAMPUS_1' as const, homeroomTeacher: 'Phan Thị Kim Oanh', starLeaderName: 'Đinh Hoàng Lâm', starCount: 3, studentCount: 29, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+  { id: 'ND-3B1', code: '3B1', name: 'Lớp Nhi đồng 3B1', grade: 3 as const, className: '3B1', campusId: 'CAMPUS_1' as const, homeroomTeacher: 'Trịnh Văn An', starLeaderName: 'Hà Bảo Ngọc', starCount: 3, studentCount: 30, status: 'Hoạt động' as const, academicYear: '2026–2027', note: 'Chuẩn bị bồi dưỡng kết nạp Đội' },
+
+  // Điểm trường 2: 2 lớp Nhi đồng
+  { id: 'ND-1C1', code: '1C1', name: 'Lớp Nhi đồng 1C1', grade: 1 as const, className: '1C1', campusId: 'CAMPUS_2' as const, homeroomTeacher: 'Mai Thị Hạnh', starLeaderName: 'Cao Minh Khang', starCount: 2, studentCount: 25, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+  { id: 'ND-2C1', code: '2C1', name: 'Lớp Nhi đồng 2C1', grade: 2 as const, className: '2C1', campusId: 'CAMPUS_2' as const, homeroomTeacher: 'Đoàn Thị Phương', starLeaderName: 'Tạ Ngọc Hân', starCount: 3, studentCount: 27, status: 'Hoạt động' as const, academicYear: '2026–2027', note: '' },
+];
+
 const INITIAL_SCORES: CompetitionScore[] = [
   // Tuần 16 (Tháng 12/2026) — Công thức: Điểm cuối = Điểm nền + Điểm cộng - Điểm trừ
   { id: 'SC-16-6A1', academicYear: '2026–2027', weekNumber: 16, month: 12, campusId: 'MAIN', teamId: 'T-6A1', baseScore: 100, bonusScore: 9, penaltyScore: 2, bonusNote: 'Tham gia tốt giờ ra chơi trải nghiệm (+5), vệ sinh lớp sạch (+4)', penaltyNote: 'Đi học muộn 1 lượt (-2)', updatedBy: 'TPT Đội (mẫu)', updatedAt: '2026-12-25 16:30' },
@@ -52,11 +71,11 @@ const INITIAL_SCORES: CompetitionScore[] = [
 
 export const INITIAL_STATE: AppState = {
   schoolInfo: {
-    unionName: 'LIÊN ĐỘI TRƯỜNG THCS CHU VĂN AN',
-    schoolName: 'Trường THCS Chu Văn An',
+    unionName: 'LIÊN ĐỘI TRƯỜNG TH & THCS CHU VĂN AN',
+    schoolName: 'Liên đội trường TH & THCS Chu Văn An',
     councilParent: 'Hội đồng Đội cấp xã / phường (cập nhật theo địa bàn)',
     address: 'Cấu hình địa chỉ Điểm chính và 2 điểm trường tại Cài đặt',
-    email: 'liendoi.thcscva@edu.vn (mẫu)',
+    email: 'liendoi.ththcs.cva@edu.vn (mẫu)',
     phone: 'Chưa cập nhật',
     tptName: 'Giáo viên Tổng phụ trách Đội',
     principalName: 'Chưa cập nhật',
@@ -89,24 +108,24 @@ export const INITIAL_STATE: AppState = {
       code: 'DC',
       name: 'Điểm chính',
       shortName: 'Điểm chính',
-      address: 'Cơ sở chính — Trường THCS Chu Văn An',
-      description: '8 Chi đội (Khối 6, 7, 8, 9) — dữ liệu mẫu Preview',
+      address: 'Cơ sở chính — Liên đội trường TH & THCS Chu Văn An',
+      description: '8 Chi đội · 6 lớp Nhi đồng — dữ liệu mẫu Preview',
     },
     {
       id: 'CAMPUS_1',
       code: 'DT1',
       name: 'Điểm trường 1',
       shortName: 'Điểm trường 1',
-      address: 'Cơ sở phụ 1 — Trường THCS Chu Văn An',
-      description: '4 Chi đội (Khối 6, 7, 8, 9) — dữ liệu mẫu Preview',
+      address: 'Cơ sở phụ 1 — Liên đội trường TH & THCS Chu Văn An',
+      description: '4 Chi đội · 3 lớp Nhi đồng — dữ liệu mẫu Preview',
     },
     {
       id: 'CAMPUS_2',
       code: 'DT2',
       name: 'Điểm trường 2',
       shortName: 'Điểm trường 2',
-      address: 'Cơ sở phụ 2 — Trường THCS Chu Văn An',
-      description: '3 Chi đội (Khối 6, 7, 8) — dữ liệu mẫu Preview',
+      address: 'Cơ sở phụ 2 — Liên đội trường TH & THCS Chu Văn An',
+      description: '3 Chi đội · 2 lớp Nhi đồng — dữ liệu mẫu Preview',
     },
   ],
   coverImages: [
@@ -160,6 +179,15 @@ export const INITIAL_STATE: AppState = {
     },
   ],
   teams: INITIAL_TEAMS,
+  nhiDongClasses: INITIAL_NHI_DONG_CLASSES,
+  nhiDongStudents: [
+    { id: 'NDS-001', studentCode: 'NĐ00001', fullName: 'Nguyễn Bảo An', className: '1A1', nhiDongClassId: 'ND-1A1', campusId: 'MAIN', joinDate: '2026-09-05', status: 'Đang sinh hoạt Sao', trainingResult: 'Chăm ngoan', academicYear: '2026–2027' },
+    { id: 'NDS-002', studentCode: 'NĐ00002', fullName: 'Trần Gia Huy', className: '3A1', nhiDongClassId: 'ND-3A1', campusId: 'MAIN', joinDate: '2024-09-05', status: 'Chuẩn bị kết nạp Đội', trainingResult: 'Hoàn thành tốt', academicYear: '2026–2027' },
+    { id: 'NDS-003', studentCode: 'NĐ10001', fullName: 'Lê Minh Châu', className: '1B1', nhiDongClassId: 'ND-1B1', campusId: 'CAMPUS_1', joinDate: '2026-09-05', status: 'Đang sinh hoạt Sao', trainingResult: 'Chăm ngoan', academicYear: '2026–2027' },
+    { id: 'NDS-004', studentCode: 'NĐ10002', fullName: 'Phạm Hoàng Quân', className: '3B1', nhiDongClassId: 'ND-3B1', campusId: 'CAMPUS_1', joinDate: '2024-09-05', status: 'Chuẩn bị kết nạp Đội', trainingResult: 'Hoàn thành tốt', academicYear: '2026–2027' },
+    { id: 'NDS-005', studentCode: 'NĐ20001', fullName: 'Bùi Thảo Vy', className: '1C1', nhiDongClassId: 'ND-1C1', campusId: 'CAMPUS_2', joinDate: '2026-09-05', status: 'Nhi đồng', trainingResult: 'Chăm ngoan', academicYear: '2026–2027' },
+    { id: 'NDS-006', studentCode: 'NĐ20002', fullName: 'Vũ Đức Thịnh', className: '2C1', nhiDongClassId: 'ND-2C1', campusId: 'CAMPUS_2', joinDate: '2025-09-05', status: 'Đang sinh hoạt Sao', trainingResult: 'Hoàn thành tốt', academicYear: '2026–2027' },
+  ],
   students: [
     { id: 'ST-001', studentCode: 'HS26001', fullName: 'Trần Minh Khôi', className: '6A1', teamId: 'T-6A1', campusId: 'MAIN', admissionDate: '2023-05-19', status: 'Đội viên', trainingResult: 'Đang rèn luyện', academicYear: '2026–2027' },
     { id: 'ST-002', studentCode: 'HS26002', fullName: 'Lê Ngọc Mai', className: '6A2', teamId: 'T-6A2', campusId: 'MAIN', admissionDate: '2023-05-19', status: 'Đội viên', trainingResult: 'Đang rèn luyện', academicYear: '2026–2027' },
@@ -185,7 +213,7 @@ export const INITIAL_STATE: AppState = {
     {
       id: 'CG-2627',
       academicYear: '2026–2027',
-      title: 'Đại hội Liên đội Trường THCS Chu Văn An nhiệm kỳ 2026–2027',
+      title: 'Đại hội Liên đội trường TH & THCS Chu Văn An nhiệm kỳ 2026–2027',
       dateTime: '2026-10-15 07:30',
       location: 'Hội trường Điểm chính (đại biểu 15 Chi đội thuộc 3 địa điểm)',
       delegateCount: 60,

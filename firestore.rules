@@ -1,0 +1,166 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== Global Hardened Primitives =====
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'xuankim81@gmail.com';
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId))
+        && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    // ===== Validation Blueprints =====
+    function isValidUserProfileCreate(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.role is string && (data.role == 'USER' || (data.role == 'ADMIN' && isBootstrappedAdmin()))
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfileUpdate(data, userId) {
+      return data.uid is string && data.uid == userId && data.uid == existing().uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.role is string && data.role == existing().role
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceMetaCreate(data) {
+      return data.keys().hasAll(['ownerId', 'schemaVersion', 'unionName', 'schoolName', 'currentYear', 'syncRevision', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'schemaVersion', 'unionName', 'schoolName', 'currentYear', 'syncRevision', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 10
+        && data.unionName is string && data.unionName.size() <= 200
+        && data.schoolName is string && data.schoolName.size() <= 200
+        && data.currentYear is string && data.currentYear.size() <= 32
+        && data.syncRevision is number && data.syncRevision >= 1
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspaceMetaUpdate(data) {
+      return data.ownerId is string && data.ownerId == existing().ownerId
+        && data.schemaVersion is number && data.schemaVersion >= 1 && data.schemaVersion <= 10
+        && data.unionName is string && data.unionName.size() <= 200
+        && data.schoolName is string && data.schoolName.size() <= 200
+        && data.currentYear is string && data.currentYear.size() <= 32
+        && data.syncRevision is number && data.syncRevision >= existing().syncRevision
+        && data.createdAt == existing().createdAt
+        && data.updatedAt == request.time;
+    }
+
+    function isAllowedChunkKey(chunkKey) {
+      return chunkKey in ['schoolInfo', 'organization', 'planning', 'competition', 'movements', 'records', 'logs', 'mediaMeta'];
+    }
+
+    function isValidWorkspaceChunk(data, chunkKey) {
+      return data.keys().hasAll(['ownerId', 'chunkKey', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'chunkKey', 'payload', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.chunkKey is string && data.chunkKey == chunkKey && isAllowedChunkKey(chunkKey)
+        && data.payload is map
+        && data.updatedAt == request.time;
+    }
+
+    function isAllowedAssetKey(assetKey) {
+      return assetKey in ['tptAvatar', 'emblem', 'coverActive'];
+    }
+
+    function isValidWorkspaceAsset(data, assetKey) {
+      return data.keys().hasAll(['ownerId', 'assetKey', 'dataUrl', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'assetKey', 'dataUrl', 'fileName', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.assetKey is string && data.assetKey == assetKey && isAllowedAssetKey(assetKey)
+        && data.dataUrl is string && data.dataUrl.size() <= 380000
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 200))
+        && data.updatedAt == request.time;
+    }
+
+    // ===== /users/{userId} (PII Isolated, Owner-only) =====
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(userId) && isOwner(userId) && isValidUserProfileCreate(incoming(), userId);
+      allow update: if isValidId(userId) && isOwner(userId)
+        && isValidUserProfileUpdate(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ===== /workspaces/{workspaceId} =====
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && (isOwner(workspaceId) || (isVerifiedUser() && existing().ownerId == request.auth.uid));
+      allow list: if isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(workspaceId) && isVerifiedUser() && workspaceId == request.auth.uid
+        && isValidWorkspaceMetaCreate(incoming());
+      allow update: if isValidId(workspaceId) && isVerifiedUser() && existing().ownerId == request.auth.uid
+        && isValidWorkspaceMetaUpdate(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schemaVersion', 'unionName', 'schoolName', 'currentYear', 'syncRevision', 'updatedAt']);
+      allow delete: if false;
+
+      // Subcollection: domain chunks (Master Gate on parent workspace ownership)
+      match /chunks/{chunkKey} {
+        allow get: if isValidId(chunkKey) && isAllowedChunkKey(chunkKey) && isWorkspaceOwner(workspaceId);
+        allow list: if isWorkspaceOwner(workspaceId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(chunkKey) && isValidWorkspaceChunk(incoming(), chunkKey) && isWorkspaceOwner(workspaceId);
+        allow update: if isValidId(chunkKey) && isValidWorkspaceChunk(incoming(), chunkKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().chunkKey == existing().chunkKey
+          && incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'updatedAt'])
+          && isWorkspaceOwner(workspaceId);
+        allow delete: if isValidId(chunkKey) && isAllowedChunkKey(chunkKey) && isWorkspaceOwner(workspaceId);
+      }
+
+      // Subcollection: compact visual assets (avatar, emblem, active cover)
+      match /assets/{assetKey} {
+        allow get: if isValidId(assetKey) && isAllowedAssetKey(assetKey) && isWorkspaceOwner(workspaceId);
+        allow list: if isWorkspaceOwner(workspaceId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(assetKey) && isValidWorkspaceAsset(incoming(), assetKey) && isWorkspaceOwner(workspaceId);
+        allow update: if isValidId(assetKey) && isValidWorkspaceAsset(incoming(), assetKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().assetKey == existing().assetKey
+          && incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'fileName', 'updatedAt'])
+          && isWorkspaceOwner(workspaceId);
+        allow delete: if isValidId(assetKey) && isAllowedAssetKey(assetKey) && isWorkspaceOwner(workspaceId);
+      }
+    }
+  }
+}
