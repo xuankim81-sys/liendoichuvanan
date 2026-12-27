@@ -1,0 +1,6 @@
+{
+  "name": "Sổ Công tác Đội điện tử - THCS Chu Văn An",
+  "description": "Phần mềm quản lý và khai thác dữ liệu công tác Đội TNTP Hồ Chí Minh cho Liên đội Trường THCS Chu Văn An (3 điểm trường, năm học 2026–2027).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
