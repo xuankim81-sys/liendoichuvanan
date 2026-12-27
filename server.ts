@@ -12,6 +12,7 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
 
+const AUTH_COOKIE_NAME = 'doi_admin_session';
 const AUTH_DATA_DIR = path.resolve(__dirname, '.data');
 const AUTH_FILE_PATH = path.resolve(AUTH_DATA_DIR, 'admin-auth.json');
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -24,20 +25,25 @@ interface StoredAuthRecord {
   updatedAt: string;
 }
 
-interface SessionEntry {
-  expiresAt: number;
-}
-
 interface RateLimitEntry {
   failures: number;
   lockedUntil: number;
 }
 
-const activeSessions = new Map<string, SessionEntry>();
 const rateLimits = new Map<string, RateLimitEntry>();
 
 function isEnvPasswordConfigured(): boolean {
   return Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length > 0);
+}
+
+function getAuthSecret(): string {
+  if (process.env.AUTH_SECRET && process.env.AUTH_SECRET.length > 0) {
+    return process.env.AUTH_SECRET;
+  }
+  if (process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.length > 0) {
+    return crypto.createHash('sha256').update(process.env.ADMIN_PASSWORD).digest('hex');
+  }
+  return '';
 }
 
 function readStoredAuth(): StoredAuthRecord | null {
@@ -97,28 +103,74 @@ function verifyPasswordCandidate(candidate: string): boolean {
   return safeEqualHex(computed.hash, stored.hash);
 }
 
-function createSessionToken(): string {
-  const token = crypto.randomBytes(32).toString('hex');
-  activeSessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS });
-  return token;
+function signSessionCookie(secret: string): string {
+  const exp = Date.now() + SESSION_TTL_MS;
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const payload = `${exp}.${nonce}`;
+  const sig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  return `${payload}.${sig}`;
 }
 
-function extractBearerToken(authHeader: unknown): string | null {
-  if (typeof authHeader !== 'string') return null;
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice(7).trim();
-  return token.length > 0 ? token : null;
+function verifySignedToken(token: string | undefined, secret: string): boolean {
+  if (!token || !secret) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  const [expStr, nonce, sig] = parts;
+  const exp = Number(expStr);
+  if (!Number.isFinite(exp) || Date.now() > exp) return false;
+
+  const payload = `${expStr}.${nonce}`;
+  const expectedSig = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
-function isValidSessionToken(token: string | null): boolean {
-  if (!token) return false;
-  const entry = activeSessions.get(token);
-  if (!entry) return false;
-  if (entry.expiresAt <= Date.now()) {
-    activeSessions.delete(token);
-    return false;
+function parseCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
+function setAdminCookie(res: express.Response, token: string): void {
+  const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
+  const secureFlag = isProduction ? '; Secure' : '';
+  res.setHeader(
+    'Set-Cookie',
+    `${AUTH_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}${secureFlag}`
+  );
+}
+
+function clearAdminCookie(res: express.Response): void {
+  const secureFlag = isProduction ? '; Secure' : '';
+  res.setHeader(
+    'Set-Cookie',
+    `${AUTH_COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secureFlag}`
+  );
+}
+
+function isValidSessionRequest(req: express.Request): boolean {
+  const secret = getAuthSecret();
+  if (!secret) return false;
+  const cookieToken = parseCookieValue(req.headers.cookie, AUTH_COOKIE_NAME);
+  if (verifySignedToken(cookieToken, secret)) return true;
+
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    return verifySignedToken(bearer, secret);
   }
-  return true;
+  return false;
+}
+
+function requireAdminSession(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (!isValidSessionRequest(req)) {
+    return res.status(403).json({
+      error: 'Chế độ Chỉ xem: vui lòng đăng nhập mật khẩu Admin để thực hiện thao tác này.',
+    });
+  }
+  return next();
 }
 
 function getRateLimitKey(req: express.Request): string {
@@ -180,15 +232,13 @@ async function startServer() {
     res.json({ ok: true, service: 'so-cong-tac-doi-cva' });
   });
 
-  // ===== Server-side Admin/View-Only Password Endpoints =====
   app.get('/api/auth/status', (req, res) => {
     const envManaged = isEnvPasswordConfigured();
     const stored = readStoredAuth();
-    const token = extractBearerToken(req.headers.authorization);
     res.json({
       configured: envManaged || Boolean(stored),
       envManaged,
-      isAdminSession: isValidSessionToken(token),
+      isAdminSession: isValidSessionRequest(req),
     });
   });
 
@@ -213,7 +263,9 @@ async function startServer() {
     try {
       const { salt, hash } = hashPassword(password);
       writeStoredAuth({ salt, hash, updatedAt: new Date().toISOString() });
-      const token = createSessionToken();
+      const secret = getAuthSecret();
+      const token = signSessionCookie(secret);
+      setAdminCookie(res, token);
       return res.json({ ok: true, token });
     } catch (err) {
       console.error('Auth setup error:', err instanceof Error ? err.message : err);
@@ -251,12 +303,16 @@ async function startServer() {
 
     clearRateLimit(key);
     if (purpose === 'SWITCH_VIEWER') {
-      const oldToken = extractBearerToken(req.headers.authorization);
-      if (oldToken) activeSessions.delete(oldToken);
+      clearAdminCookie(res);
       return res.json({ ok: true });
     }
 
-    const token = createSessionToken();
+    const secret = getAuthSecret();
+    if (!secret) {
+      return res.status(500).json({ error: 'Thiếu cấu hình AUTH_SECRET trên máy chủ.' });
+    }
+    const token = signSessionCookie(secret);
+    setAdminCookie(res, token);
     return res.json({ ok: true, token });
   });
 
@@ -271,7 +327,7 @@ async function startServer() {
 
     if (isEnvPasswordConfigured()) {
       return res.status(403).json({
-        error: 'Mật khẩu hiện do biến môi trường ADMIN_PASSWORD quản lý. Vui lòng cập nhật tại mục Settings > Secrets.',
+        error: 'Mật khẩu hiện do biến môi trường ADMIN_PASSWORD quản lý. Vui lòng cập nhật trên Vercel Environment Variables.',
       });
     }
 
@@ -305,11 +361,15 @@ async function startServer() {
       const { salt, hash } = hashPassword(newPassword);
       writeStoredAuth({ salt, hash, updatedAt: new Date().toISOString() });
 
-      const callerToken = extractBearerToken(req.headers.authorization);
-      const hadActiveAdmin = isValidSessionToken(callerToken);
-      activeSessions.clear();
-
-      const nextToken = hadActiveAdmin ? createSessionToken() : undefined;
+      const hadActiveAdmin = isValidSessionRequest(req);
+      let nextToken: string | undefined;
+      if (hadActiveAdmin) {
+        const secret = getAuthSecret();
+        nextToken = signSessionCookie(secret);
+        setAdminCookie(res, nextToken);
+      } else {
+        clearAdminCookie(res);
+      }
       return res.json({ ok: true, token: nextToken });
     } catch (err) {
       console.error('Change password error:', err instanceof Error ? err.message : err);
@@ -317,13 +377,13 @@ async function startServer() {
     }
   });
 
-  app.post('/api/auth/logout', (req, res) => {
-    const token = extractBearerToken(req.headers.authorization);
-    if (token) activeSessions.delete(token);
+  app.post('/api/auth/logout', (_req, res) => {
+    clearAdminCookie(res);
     res.json({ ok: true });
   });
 
-  app.post('/api/ai/assist', async (req, res) => {
+  // Nếu muốn chỉ cho Admin gọi AI hỗ trợ, giữ requireAdminSession; nếu muốn Viewer vẫn dùng được thì bỏ middleware này
+  app.post('/api/ai/assist', requireAdminSession, async (req, res) => {
     try {
       const { taskType, prompt, contextSummary } = req.body ?? {};
       if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
